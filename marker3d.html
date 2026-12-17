@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Marker 3D Sasando Asli — AR & Studio 360°</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Three.js r128, OrbitControls & RoomEnvironment (PBR Lighting Alami) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+
+    <!-- jsQR untuk Deteksi Marker QR Real-Time via Kamera -->
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #EAE6DF;
+            color: #1C1917;
+        }
+
+        /* Video Kamera AR Penuh Layar Tanpa Filter Warna */
+        #ar-camera-video {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            z-index: 1;
+            display: none;
+        }
+
+        /* Kanvas 3D Three.js */
+        #three-canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 5;
+            touch-action: none;
+        }
+
+        /* Panel UI Minimalis & Bersih */
+        .ui-surface {
+            background: rgba(255, 255, 255, 0.86);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(28, 25, 23, 0.12);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
+        }
+
+        .ui-dark-surface {
+            background: rgba(24, 22, 20, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+        }
+
+        /* Pastikan elemen hidden benar-benar tidak menghalangi klik */
+        .hidden {
+            display: none !important;
+        }
+
+        /* Transisi halus untuk HUD */
+        #viewer-hud, #ar-scan-overlay, #main-menu {
+            transition: opacity 0.15s ease;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Feed Kamera AR Asli (Tanpa Tint/Filter) -->
+    <video id="ar-camera-video" playsinline muted></video>
+
+    <!-- Wadah Kanvas 3D Sasando Asli -->
+    <div id="three-canvas-container"></div>
+
+    <!-- =====================================================================
+         1. MENU UTAMA: PILIH MODE MARKER 3D & AR
+    ====================================================================== -->
+    <main id="main-menu" class="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 bg-[#EAE6DF]/95">
+        <div class="ui-surface rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6">
+            <div class="space-y-1.5">
+                <span class="text-xs font-semibold uppercase tracking-wider text-amber-800">Alat Musik Tradisional Pulau Rote • NTT</span>
+                <h1 class="text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">Marker 3D Sasando Asli</h1>
+                <p class="text-sm text-stone-600 leading-relaxed">
+                    Tampilkan objek 3D Sasando asli berputar 360° dengan material bambu ukir dan daun lontar alami tanpa efek buatan, serta petik 14 senarnya secara langsung.
+                </p>
+            </div>
+
+            <div class="space-y-3">
+                <!-- Tombol Mode Studio Marker 3D Langsung -->
+                <button type="button" onclick="enterStudio3DMode(event)" class="w-full py-3.5 px-5 rounded-2xl bg-stone-900 hover:bg-stone-800 active:scale-[0.98] text-white font-semibold text-sm sm:text-base transition flex items-center justify-between cursor-pointer shadow-sm">
+                    <span class="flex items-center gap-3">
+                        <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg>
+                        <span>Tampilkan Marker 3D Sasando (360°)</span>
+                    </span>
+                    <span class="text-xs font-normal text-stone-300">Langsung →</span>
+                </button>
+
+                <!-- Tombol Mode Scan Marker via Kamera AR -->
+                <button type="button" onclick="enterCameraARMode(event)" class="w-full py-3.5 px-5 rounded-2xl bg-amber-700 hover:bg-amber-800 active:scale-[0.98] text-white font-semibold text-sm sm:text-base transition flex items-center justify-between cursor-pointer shadow-sm">
+                    <span class="flex items-center gap-3">
+                        <svg class="w-5 h-5 text-amber-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <span>Scan Marker AR via Kamera</span>
+                    </span>
+                    <span class="text-xs font-normal text-amber-100">Kamera →</span>
+                </button>
+
+                <!-- Tombol Lihat / Unduh Kartu Marker 3D -->
+                <button type="button" onclick="toggleMarkerModal(true)" class="w-full py-3 px-5 rounded-2xl bg-white hover:bg-stone-100 active:scale-[0.98] border border-stone-300 text-stone-800 font-medium text-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                    <svg class="w-4 h-4 text-stone-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                    <span>Lihat & Unduh Kartu Marker 3D</span>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- =====================================================================
+         2. OVERLAY PEMINDAI MARKER (SAAT KAMERA AR MENUNGGU MARKER)
+    ====================================================================== -->
+    <div id="ar-scan-overlay" class="fixed inset-0 z-20 pointer-events-none hidden flex flex-col items-center justify-center p-4">
+        <div class="w-64 h-64 sm:w-72 sm:h-72 rounded-3xl border-2 border-white/80 flex flex-col items-center justify-center p-5 text-center bg-black/15">
+            <p class="text-white font-semibold text-sm drop-shadow">Arahkan Kamera ke Kartu Marker Sasando</p>
+            <p class="text-white/85 text-xs mt-1 drop-shadow">Sasando 3D asli akan muncul berputar di atas marker</p>
+        </div>
+
+        <div class="mt-5 pointer-events-auto flex flex-wrap items-center justify-center gap-2.5">
+            <button type="button" onclick="spawnSasandoOnMarker(event)" class="px-5 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 active:scale-[0.98] text-white font-semibold text-xs sm:text-sm shadow-lg transition cursor-pointer">
+                Munculkan Sasando 3D Sekarang
+            </button>
+            <button type="button" onclick="toggleMarkerModal(true)" class="px-4 py-2.5 rounded-full ui-surface text-stone-900 font-medium text-xs sm:text-sm hover:bg-white active:scale-[0.98] transition cursor-pointer">
+                Kartu Marker
+            </button>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         3. HUD MINIMALIS DI TEPI LAYAR (SASANDO DI TENGAH BERSIH 100%)
+    ====================================================================== -->
+    <div id="viewer-hud" class="fixed inset-0 z-20 pointer-events-none hidden flex flex-col justify-between p-3 sm:p-5">
+        
+        <!-- Bar Atas Minimalis -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+            <button type="button" onclick="backToMainMenu(event)" class="px-3.5 py-2 rounded-xl ui-surface hover:bg-white active:scale-[0.98] text-stone-900 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                <span>Menu</span>
+            </button>
+
+            <div class="flex items-center gap-2">
+                <span id="status-pill" class="px-3 py-1.5 rounded-xl ui-surface text-stone-800 text-xs font-semibold">
+                    Marker 3D • Sasando Asli
+                </span>
+                <span id="note-pill" class="px-3 py-1.5 rounded-xl ui-surface text-amber-900 text-xs font-semibold min-w-[82px] text-center">
+                    Nada: —
+                </span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button type="button" id="btn-rotate-toggle" onclick="toggleRotation(event)" class="px-3.5 py-2 rounded-xl ui-surface hover:bg-white active:scale-[0.98] text-stone-900 text-xs font-semibold transition cursor-pointer">
+                    ⏸ Jeda Putar
+                </button>
+                <button type="button" onclick="resetCameraPosition(event)" class="p-2 rounded-xl ui-surface hover:bg-white active:scale-[0.98] text-stone-900 transition cursor-pointer" title="Reset Sudut Pandang">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Bar Bawah Minimalis (Petunjuk Singkat & Tombol Petik Cepat) -->
+        <div class="w-full max-w-2xl mx-auto pointer-events-auto flex flex-col items-center gap-2">
+            <div class="px-3.5 py-1.5 rounded-full ui-surface text-stone-700 text-[11px] sm:text-xs font-medium text-center">
+                Klik/geser pada senar Sasando untuk memetik • Geser area luar untuk sudut pandang 360°
+            </div>
+            <div id="string-buttons-row" class="w-full ui-surface rounded-2xl p-1.5 flex items-center justify-between gap-1 overflow-x-auto">
+                <!-- Diisi otomatis 14 dawai -->
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         4. MODAL KARTU MARKER 3D (DAPAT DIPINDAI ATAU DIUNDUH)
+    ====================================================================== -->
+    <div id="marker-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div class="ui-surface rounded-3xl max-w-sm w-full p-6 relative text-center space-y-4">
+            <button type="button" onclick="toggleMarkerModal(false)" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-200 hover:bg-stone-300 active:scale-[0.95] text-stone-800 flex items-center justify-center text-sm font-bold cursor-pointer">✕</button>
+            
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-800">Marker 3D Augmented Reality</span>
+                <h2 class="text-xl font-bold text-stone-900 mt-0.5">Kartu Marker Sasando</h2>
+                <p class="text-xs text-stone-600 mt-1">
+                    Pindai marker ini di mode Kamera AR atau cetak di atas kertas datar.
+                </p>
+            </div>
+
+            <div class="bg-white p-3 rounded-2xl border-2 border-stone-900 inline-block shadow-sm">
+                <canvas id="marker-card-canvas" width="240" height="240" class="block rounded-lg"></canvas>
+            </div>
+
+            <div class="flex gap-2 justify-center">
+                <button type="button" onclick="downloadMarkerCard(event)" class="px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-[0.98] text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+                    Unduh Marker (PNG)
+                </button>
+                <button type="button" onclick="toggleMarkerModal(false); enterCameraARMode(event);" class="px-4 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 active:scale-[0.98] text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+                    Buka Kamera Scan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         5. NOTIFIKASI RINGKAS (PENGGANTI ALERT)
+    ====================================================================== -->
+    <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl ui-dark-surface text-white text-xs sm:text-sm font-medium opacity-0 pointer-events-none transition-opacity duration-300 text-center max-w-xs">
+        Notifikasi
+    </div>
+
+    <!-- =====================================================================
+         6. SCRIPT: MODEL 3D SASANDO REALISTIS, PBR LIGHTING & AUDIO PETIKAN
+    ====================================================================== -->
+    <script>
+        /**
+         * KONFIGURASI 14 DAWAI SASANDO TRADISIONAL ROTE
+         */
+        const STRINGS_DATA = [
+            { note: 'G3', key: '1', freq: 196.00 },
+            { note: 'A3', key: '2', freq: 220.00 },
+            { note: 'B3', key: '3', freq: 246.94 },
+            { note: 'C4', key: '4', freq: 261.63 },
+            { note: 'D4', key: '5', freq: 293.66 },
+            { note: 'E4', key: '6', freq: 329.63 },
+            { note: 'F4', key: '7', freq: 349.23 },
+            { note: 'G4', key: '8', freq: 392.00 },
+            { note: 'A4', key: '9', freq: 440.00 },
+            { note: 'B4', key: '0', freq: 493.88 },
+            { note: 'C5', key: 'Q', freq: 523.25 },
+            { note: 'D5', key: 'W', freq: 587.33 },
+            { note: 'E5', key: 'E', freq: 659.25 },
+            { note: 'G5', key: 'R', freq: 783.99 }
+        ];
+
+        // State Aplikasi
+        let appMode = 'MENU'; // 'MENU', 'STUDIO_3D', 'AR_SCAN', 'AR_ACTIVE'
+        let isAutoRotating = true;
+        let isSasandoVisible = false;
+        let cameraStream = null;
+        let qrLoopTimer = null;
+
+        // Variabel Three.js
+        let scene, camera, renderer, controls, pmremGenerator;
+        let sasandoRoot, shadowCatcherPlane;
+        let interactiveStringMeshes = [];
+        let vibratingStrings = [];
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2();
+        let isPointerActive = false;
+        let lastPluckedIdx = -1;
+        let lastPluckTimestamp = 0;
+
+        // Web Audio API
+        let audioCtx = null;
+
+        function ensureAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        /**
+         * Sintesis Suara Petikan Dawai Sasando Alami (Harmonik Akustik + Resonansi Lontar)
+         */
+        function playSasandoPluckSound(freq) {
+            try {
+                ensureAudioContext();
+                const now = audioCtx.currentTime;
+                const duration = 2.4;
+
+                const masterGain = audioCtx.createGain();
+                masterGain.gain.setValueAtTime(0.001, now);
+                masterGain.gain.linearRampToValueAtTime(0.32, now + 0.012);
+                masterGain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+                const bodyFilter = audioCtx.createBiquadFilter();
+                bodyFilter.type = 'lowpass';
+                bodyFilter.frequency.setValueAtTime(freq * 6.5, now);
+                bodyFilter.frequency.exponentialRampToValueAtTime(freq * 1.4, now + duration * 0.75);
+                bodyFilter.Q.value = 1.6;
+
+                const osc1 = audioCtx.createOscillator();
+                osc1.type = 'triangle';
+                osc1.frequency.setValueAtTime(freq, now);
+
+                const osc2 = audioCtx.createOscillator();
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(freq * 2, now);
+                const gain2 = audioCtx.createGain();
+                gain2.gain.setValueAtTime(0.45, now);
+                gain2.gain.exponentialRampToValueAtTime(0.001, now + duration * 0.65);
+
+                const osc3 = audioCtx.createOscillator();
+                osc3.type = 'sine';
+                osc3.frequency.setValueAtTime(freq * 3, now);
+                const gain3 = audioCtx.createGain();
+                gain3.gain.setValueAtTime(0.2, now);
+                gain3.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+                osc1.connect(bodyFilter);
+                osc2.connect(gain2);
+                gain2.connect(bodyFilter);
+                osc3.connect(gain3);
+                gain3.connect(bodyFilter);
+
+                bodyFilter.connect(masterGain);
+                masterGain.connect(audioCtx.destination);
+
+                osc1.start(now);
+                osc2.start(now);
+                osc3.start(now);
+                osc1.stop(now + duration);
+                osc2.stop(now + duration);
+                osc3.stop(now + duration);
+            } catch (e) {
+                console.warn('Audio error:', e);
+            }
+        }
+
+        /**
+         * =====================================================================
+         * GENERATOR TEKSTUR PROSEDURAL REALISTIS (BAMBU UKIR, DAUN LONTAR, TENUN)
+         * =====================================================================
+         */
+        function createPaintedBambooTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+
+            const baseGrad = ctx.createLinearGradient(0, 0, 1024, 0);
+            baseGrad.addColorStop(0.0, '#9E6B40');
+            baseGrad.addColorStop(0.3, '#B57F50');
+            baseGrad.addColorStop(0.6, '#A67044');
+            baseGrad.addColorStop(1.0, '#9E6B40');
+            ctx.fillStyle = baseGrad;
+            ctx.fillRect(0, 0, 1024, 1024);
+
+            for (let i = 0; i < 450; i++) {
+                const x = Math.random() * 1024;
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(65, 35, 14, 0.14)' : 'rgba(235, 195, 145, 0.10)';
+                ctx.fillRect(x, 0, 1 + Math.random() * 2, 1024);
+            }
+
+            ctx.fillStyle = '#E5BE82';
+            ctx.fillRect(0, 50, 1024, 95);
+            ctx.fillStyle = '#23140B';
+            ctx.fillRect(0, 50, 1024, 10);
+            ctx.fillRect(0, 78, 1024, 8);
+            ctx.fillRect(0, 106, 1024, 8);
+            ctx.fillRect(0, 135, 1024, 10);
+
+            ctx.fillStyle = '#CC5824';
+            ctx.fillRect(0, 165, 1024, 490);
+
+            ctx.fillStyle = '#23140B';
+            ctx.fillRect(0, 185, 1024, 12);
+            ctx.fillStyle = '#F2CE8E';
+            ctx.fillRect(0, 204, 1024, 10);
+            ctx.fillStyle = '#23140B';
+            ctx.fillRect(0, 220, 1024, 12);
+
+            const emblemPositions = [180, 440, 700, 940];
+            emblemPositions.forEach(cx => {
+                const cy = 415;
+                ctx.fillStyle = '#241309';
+                ctx.fillRect(cx - 44, cy - 115, 88, 230);
+                ctx.fillRect(cx - 82, cy - 48, 164, 96);
+
+                ctx.fillStyle = '#F3CE8D';
+                ctx.fillRect(cx - 34, cy - 104, 68, 208);
+                ctx.fillRect(cx - 72, cy - 38, 144, 76);
+
+                ctx.fillStyle = '#1B5E42';
+                ctx.fillRect(cx - 12, cy - 36, 24, 72);
+                ctx.fillRect(cx - 36, cy - 12, 72, 24);
+            });
+
+            ctx.fillStyle = '#E5BE82';
+            ctx.fillRect(0, 655, 1024, 290);
+
+            ctx.fillStyle = '#23140B';
+            ctx.fillRect(0, 655, 1024, 12);
+            ctx.fillRect(0, 685, 1024, 10);
+
+            ctx.strokeStyle = '#23140B';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            for (let x = 0; x <= 1024; x += 48) {
+                ctx.lineTo(x, 735);
+                ctx.lineTo(x + 24, 712);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = '#B8421A';
+            ctx.fillRect(0, 765, 1024, 34);
+
+            ctx.beginPath();
+            for (let x = 0; x <= 1024; x += 48) {
+                ctx.lineTo(x, 845);
+                ctx.lineTo(x + 24, 822);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = '#23140B';
+            ctx.fillRect(0, 880, 1024, 12);
+            ctx.fillRect(0, 912, 1024, 14);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.ClampToEdgeWrapping;
+            tex.encoding = THREE.sRGBEncoding;
+            tex.anisotropy = 8;
+            return tex;
+        }
+
+        function createLontarLeafTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#DFC398';
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let x = 0; x < 512; x += 2) {
+                const shade = Math.random();
+                if (shade > 0.65) {
+                    ctx.fillStyle = 'rgba(150, 114, 68, 0.18)';
+                } else if (shade < 0.35) {
+                    ctx.fillStyle = 'rgba(248, 232, 204, 0.22)';
+                } else {
+                    ctx.fillStyle = 'rgba(185, 148, 98, 0.12)';
+                }
+                ctx.fillRect(x, 0, 1.5, 512);
+            }
+
+            for (let x = 32; x < 512; x += 64) {
+                ctx.fillStyle = 'rgba(125, 90, 48, 0.28)';
+                ctx.fillRect(x, 0, 3, 512);
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.encoding = THREE.sRGBEncoding;
+            tex.anisotropy = 8;
+            return tex;
+        }
+
+        function createIkatPedestalTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#18110E';
+            ctx.fillRect(0, 0, 512, 256);
+
+            for (let cx = 64; cx < 512; cx += 128) {
+                const cy = 128;
+                ctx.strokeStyle = '#D48A54';
+                ctx.lineWidth = 8;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - 72);
+                ctx.lineTo(cx + 46, cy);
+                ctx.lineTo(cx, cy + 72);
+                ctx.lineTo(cx - 46, cy);
+                ctx.closePath();
+                ctx.stroke();
+
+                ctx.fillStyle = '#C96A42';
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - 42);
+                ctx.lineTo(cx + 26, cy);
+                ctx.lineTo(cx, cy + 42);
+                ctx.lineTo(cx - 26, cy);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#18110E';
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - 18);
+                ctx.lineTo(cx + 11, cy);
+                ctx.lineTo(cx, cy + 18);
+                ctx.lineTo(cx - 11, cy);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            ctx.fillStyle = '#D99B26';
+            ctx.fillRect(0, 14, 512, 8);
+            ctx.fillRect(0, 234, 512, 8);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.ClampToEdgeWrapping;
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        /**
+         * =====================================================================
+         * MEMBANGUN MODEL 3D SASANDO ASLI PULAU ROTE (MURNI & REALISTIS)
+         * =====================================================================
+         */
+        function buildAuthenticSasando3D() {
+            sasandoRoot = new THREE.Group();
+            interactiveStringMeshes = [];
+
+            const bambooTex = createPaintedBambooTexture();
+            const lontarTex = createLontarLeafTexture();
+            const ikatTex = createIkatPedestalTexture();
+
+            const paintedBambooMat = new THREE.MeshStandardMaterial({
+                map: bambooTex,
+                roughness: 0.48,
+                metalness: 0.04
+            });
+
+            const naturalWoodMat = new THREE.MeshStandardMaterial({
+                color: 0x6E4323,
+                roughness: 0.56,
+                metalness: 0.05
+            });
+
+            const darkWoodMat = new THREE.MeshStandardMaterial({
+                color: 0x4A2B15,
+                roughness: 0.62,
+                metalness: 0.05
+            });
+
+            const lontarOuterMat = new THREE.MeshStandardMaterial({
+                map: lontarTex,
+                color: 0xEAD4B0,
+                roughness: 0.72,
+                metalness: 0.02,
+                side: THREE.DoubleSide
+            });
+
+            const lontarInnerMat = new THREE.MeshStandardMaterial({
+                map: lontarTex,
+                color: 0xC9A878,
+                roughness: 0.78,
+                metalness: 0.02,
+                side: THREE.DoubleSide
+            });
+
+            const metalPegMat = new THREE.MeshStandardMaterial({
+                color: 0x6E6A66,
+                roughness: 0.35,
+                metalness: 0.82
+            });
+
+            const steelStringMat = new THREE.MeshStandardMaterial({
+                color: 0xD8D4CE,
+                roughness: 0.25,
+                metalness: 0.88
+            });
+
+            const ikatPedestalMat = new THREE.MeshStandardMaterial({
+                map: ikatTex,
+                roughness: 0.85,
+                metalness: 0.02
+            });
+
+            // 1. Tabung Bambu Resonator Utama
+            const tubeRadiusTop = 0.25;
+            const tubeRadiusBot = 0.265;
+            const tubeHeight = 2.65;
+            const bambooGeo = new THREE.CylinderGeometry(tubeRadiusTop, tubeRadiusBot, tubeHeight, 48, 1);
+            const bambooMesh = new THREE.Mesh(bambooGeo, paintedBambooMat);
+            bambooMesh.position.set(0, 0.05, 0.08);
+            bambooMesh.castShadow = true;
+            bambooMesh.receiveShadow = true;
+            sasandoRoot.add(bambooMesh);
+
+            const topNeckGeo = new THREE.CylinderGeometry(0.16, 0.23, 0.42, 32);
+            const topNeck = new THREE.Mesh(topNeckGeo, naturalWoodMat);
+            topNeck.position.set(0, 1.56, 0.08);
+            topNeck.castShadow = true;
+            sasandoRoot.add(topNeck);
+
+            const topKnobGeo = new THREE.SphereGeometry(0.18, 28, 20);
+            topKnobGeo.scale(1, 1.25, 1);
+            const topKnob = new THREE.Mesh(topKnobGeo, naturalWoodMat);
+            topKnob.position.set(0, 1.84, 0.08);
+            topKnob.castShadow = true;
+            sasandoRoot.add(topKnob);
+
+            const botRingGeo = new THREE.TorusGeometry(0.265, 0.026, 14, 36);
+            const botRing = new THREE.Mesh(botRingGeo, naturalWoodMat);
+            botRing.rotation.x = Math.PI / 2;
+            botRing.position.set(0, -1.26, 0.08);
+            sasandoRoot.add(botRing);
+
+            const botBaseCylGeo = new THREE.CylinderGeometry(0.25, 0.22, 0.34, 32);
+            const botBaseCyl = new THREE.Mesh(botBaseCylGeo, naturalWoodMat);
+            botBaseCyl.position.set(0, -1.44, 0.08);
+            botBaseCyl.castShadow = true;
+            sasandoRoot.add(botBaseCyl);
+
+            // 2. Pasak Pemutar Dawai
+            for (let p = 0; p < 14; p++) {
+                const angle = ((p - 6.5) / 14) * Math.PI * 1.15;
+                const pegGeo = new THREE.CylinderGeometry(0.016, 0.013, 0.28, 12);
+                const peg = new THREE.Mesh(pegGeo, metalPegMat);
+                const yPos = 1.46 + (p % 2) * 0.11;
+                peg.position.set(
+                    Math.sin(angle) * 0.24,
+                    yPos,
+                    0.08 + Math.cos(angle) * 0.24
+                );
+                peg.rotation.z = -Math.sin(angle) * 1.1;
+                peg.rotation.x = Math.cos(angle) * 1.1;
+                sasandoRoot.add(peg);
+            }
+
+            // 3. Sengga & 14 Senar
+            const numStrings = STRINGS_DATA.length;
+            const stringTopY = 1.38;
+            const stringBotY = -1.25;
+            const stringLen = stringTopY - stringBotY;
+
+            for (let i = 0; i < numStrings; i++) {
+                const t = i / (numStrings - 1);
+                const angle = -Math.PI * 0.44 + t * (Math.PI * 0.88);
+
+                const bridgeY = 0.88 - t * 1.72;
+                const bridgeDist = tubeRadiusTop + 0.055;
+
+                const senggaGeo = new THREE.BoxGeometry(0.045, 0.055, 0.11);
+                const sengga = new THREE.Mesh(senggaGeo, darkWoodMat);
+                sengga.position.set(
+                    Math.sin(angle) * bridgeDist,
+                    bridgeY,
+                    0.08 + Math.cos(angle) * bridgeDist
+                );
+                sengga.rotation.y = angle;
+                sengga.castShadow = true;
+                sasandoRoot.add(sengga);
+
+                const stringRadiusPos = tubeRadiusTop + 0.095;
+                const sx = Math.sin(angle) * stringRadiusPos;
+                const sz = 0.08 + Math.cos(angle) * stringRadiusPos;
+
+                const wireGeo = new THREE.CylinderGeometry(0.0055, 0.0055, stringLen, 8);
+                const wireMesh = new THREE.Mesh(wireGeo, steelStringMat);
+                wireMesh.position.set(sx, (stringTopY + stringBotY) / 2, sz);
+                sasandoRoot.add(wireMesh);
+
+                const hitGeo = new THREE.CylinderGeometry(0.032, 0.032, stringLen, 8);
+                const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+                const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+                hitMesh.position.copy(wireMesh.position);
+                hitMesh.userData = {
+                    stringIndex: i,
+                    wireMesh: wireMesh,
+                    baseX: sx,
+                    baseZ: sz,
+                    normalX: Math.sin(angle),
+                    normalZ: Math.cos(angle)
+                };
+                sasandoRoot.add(hitMesh);
+                interactiveStringMeshes.push(hitMesh);
+            }
+
+            // 4. Haik (Wadah Resonansi Daun Lontar)
+            const haikGroup = new THREE.Group();
+
+            const uSegs = 40;
+            const vSegs = 32;
+            const haikGeo = new THREE.BufferGeometry();
+            const vertices = [];
+            const uvs = [];
+            const indices = [];
+
+            for (let iv = 0; iv <= vSegs; iv++) {
+                const v = iv / vSegs;
+                const y = 1.98 - v * 3.62;
+
+                const widthCurve = Math.sin(Math.pow(v, 0.72) * Math.PI * 0.86);
+                const radiusX = 0.34 + widthCurve * 0.88;
+                const backDepth = 0.24 + Math.sin(v * Math.PI) * 0.68;
+                const bottomScoopZ = Math.pow(v, 3.2) * 0.65;
+
+                for (let iu = 0; iu <= uSegs; iu++) {
+                    const u = iu / uSegs;
+                    const theta = -Math.PI * 0.62 + u * (Math.PI * 1.24);
+
+                    const ribWave = Math.sin(u * Math.PI * 16) * 0.016 * widthCurve;
+
+                    const x = Math.sin(theta) * (radiusX + ribWave);
+                    const z = -Math.cos(theta) * (backDepth + ribWave) - 0.06 + bottomScoopZ;
+
+                    vertices.push(x, y, z);
+                    uvs.push(u * 2, v);
+                }
+            }
+
+            for (let iv = 0; iv < vSegs; iv++) {
+                for (let iu = 0; iu < uSegs; iu++) {
+                    const a = iv * (uSegs + 1) + iu;
+                    const b = a + 1;
+                    const c = (iv + 1) * (uSegs + 1) + iu;
+                    const d = c + 1;
+                    indices.push(a, b, d);
+                    indices.push(a, d, c);
+                }
+            }
+
+            haikGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            haikGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            haikGeo.setIndex(indices);
+            haikGeo.computeVertexNormals();
+
+            const haikOuterMesh = new THREE.Mesh(haikGeo, lontarOuterMat);
+            haikOuterMesh.castShadow = true;
+            haikOuterMesh.receiveShadow = true;
+            haikGroup.add(haikOuterMesh);
+
+            const haikInnerMesh = haikOuterMesh.clone();
+            haikInnerMesh.material = lontarInnerMat;
+            haikInnerMesh.scale.set(0.975, 0.995, 0.965);
+            haikInnerMesh.position.z = 0.015;
+            haikGroup.add(haikInnerMesh);
+
+            const topCollarGeo = new THREE.BoxGeometry(0.74, 0.28, 0.48);
+            const topCollar = new THREE.Mesh(topCollarGeo, lontarOuterMat);
+            topCollar.position.set(0, 1.96, -0.05);
+            topCollar.castShadow = true;
+            haikGroup.add(topCollar);
+
+            const botFoldGeo = new THREE.BoxGeometry(0.92, 0.16, 0.86);
+            const botFold = new THREE.Mesh(botFoldGeo, lontarOuterMat);
+            botFold.position.set(0, -1.66, 0.12);
+            botFold.castShadow = true;
+            haikGroup.add(botFold);
+
+            // 5. Mahkota Lipatan Daun Lontar
+            const crownGroup = new THREE.Group();
+            crownGroup.position.set(0, 2.10, -0.05);
+
+            const petalConfigs = [
+                { rx: 0.16, ry: 0.48, rz: 0.08, tiltZ: 0.0,  tiltX: 0.05, posX: 0.0,  posY: 0.44 },
+                { rx: 0.15, ry: 0.40, rz: 0.08, tiltZ: 0.34, tiltX: 0.08, posX: -0.14, posY: 0.34 },
+                { rx: 0.15, ry: 0.38, rz: 0.08, tiltZ: -0.34, tiltX: 0.08, posX: 0.14, posY: 0.33 },
+                { rx: 0.16, ry: 0.32, rz: 0.08, tiltZ: 0.78, tiltX: 0.10, posX: -0.24, posY: 0.16 },
+                { rx: 0.16, ry: 0.32, rz: 0.08, tiltZ: -0.78, tiltX: 0.10, posX: 0.24, posY: 0.16 }
+            ];
+
+            petalConfigs.forEach(p => {
+                const loopGeo = new THREE.TorusGeometry(p.ry * 0.55, 0.065, 14, 32);
+                loopGeo.scale(0.68, 1.35, 1.45);
+                const loopMesh = new THREE.Mesh(loopGeo, lontarOuterMat);
+                loopMesh.position.set(p.posX, p.posY, 0);
+                loopMesh.rotation.set(p.tiltX, 0, p.tiltZ);
+                loopMesh.castShadow = true;
+                crownGroup.add(loopMesh);
+            });
+
+            const knotGeo = new THREE.CylinderGeometry(0.06, 0.07, 0.26, 16);
+            const knotMesh = new THREE.Mesh(knotGeo, lontarInnerMat);
+            knotMesh.position.set(0, 0.08, 0.04);
+            crownGroup.add(knotMesh);
+
+            haikGroup.add(crownGroup);
+            sasandoRoot.add(haikGroup);
+
+            // 6. Dudukan / Alas Kayu & Kain Tenun Ikat
+            const pedestalGroup = new THREE.Group();
+            pedestalGroup.position.set(0, -1.94, 0.06);
+
+            const ikatBlockGeo = new THREE.BoxGeometry(0.76, 0.38, 0.62);
+            const ikatBlock = new THREE.Mesh(ikatBlockGeo, ikatPedestalMat);
+            ikatBlock.position.set(-0.14, 0, 0.06);
+            ikatBlock.castShadow = true;
+            ikatBlock.receiveShadow = true;
+            pedestalGroup.add(ikatBlock);
+
+            const woodBlockGeo = new THREE.BoxGeometry(0.62, 0.38, 0.66);
+            const woodBlock = new THREE.Mesh(woodBlockGeo, darkWoodMat);
+            woodBlock.position.set(0.24, 0, -0.02);
+            woodBlock.castShadow = true;
+            woodBlock.receiveShadow = true;
+            pedestalGroup.add(woodBlock);
+
+            sasandoRoot.add(pedestalGroup);
+
+            sasandoRoot.position.set(0, -0.18, 0);
+            sasandoRoot.scale.set(0.88, 0.88, 0.88);
+            sasandoRoot.visible = false;
+            scene.add(sasandoRoot);
+        }
+
+        /**
+         * =====================================================================
+         * INISIALISASI THREE.JS DENGAN PENCAHAYAAN STUDIO PBR ALAMI
+         * =====================================================================
+         */
+        function initThreeScene() {
+            const container = document.getElementById('three-canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xEAE6DF);
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 0.15, 6.4);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.05;
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            pmremGenerator = new THREE.PMREMGenerator(renderer);
+            const roomEnv = new THREE.RoomEnvironment();
+            scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+            roomEnv.dispose();
+
+            const keyLight = new THREE.DirectionalLight(0xFFFDF8, 1.15);
+            keyLight.position.set(3.5, 6.0, 5.0);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 1024;
+            keyLight.shadow.mapSize.height = 1024;
+            keyLight.shadow.camera.near = 1;
+            keyLight.shadow.camera.far = 18;
+            keyLight.shadow.bias = -0.0005;
+            scene.add(keyLight);
+
+            const fillLight = new THREE.DirectionalLight(0xF5EFE6, 0.45);
+            fillLight.position.set(-4.0, 2.0, -3.0);
+            scene.add(fillLight);
+
+            const planeGeo = new THREE.PlaneGeometry(8, 8);
+            const planeMat = new THREE.ShadowMaterial({ opacity: 0.18 });
+            shadowCatcherPlane = new THREE.Mesh(planeGeo, planeMat);
+            shadowCatcherPlane.rotation.x = -Math.PI / 2;
+            shadowCatcherPlane.position.y = -2.06;
+            shadowCatcherPlane.receiveShadow = true;
+            shadowCatcherPlane.visible = false;
+            scene.add(shadowCatcherPlane);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 2.8;
+            controls.maxDistance = 10.5;
+            controls.enablePan = false;
+
+            buildAuthenticSasando3D();
+
+            window.addEventListener('resize', handleResize);
+            setupStringRaycasting();
+        }
+
+        function pluck3DString(index) {
+            if (index < 0 || index >= STRINGS_DATA.length) return;
+            const now = performance.now();
+            if (index === lastPluckedIdx && (now - lastPluckTimestamp) < 110) return;
+
+            lastPluckedIdx = index;
+            lastPluckTimestamp = now;
+
+            const data = STRINGS_DATA[index];
+            playSasandoPluckSound(data.freq);
+
+            document.getElementById('note-pill').textContent = `Nada: ${data.note}`;
+
+            const btn = document.getElementById(`str-btn-${index}`);
+            if (btn) {
+                btn.classList.add('bg-amber-700', 'text-white');
+                setTimeout(() => btn.classList.remove('bg-amber-700', 'text-white'), 200);
+            }
+
+            const hitObj = interactiveStringMeshes[index];
+            if (hitObj) {
+                vibratingStrings = vibratingStrings.filter(v => v.index !== index);
+                vibratingStrings.push({
+                    index: index,
+                    userData: hitObj.userData,
+                    elapsed: 0,
+                    duration: 0.65
+                });
+            }
+        }
+
+        function setupStringRaycasting() {
+            const domEl = renderer.domElement;
+
+            function checkStringHit(clientX, clientY) {
+                if (!isSasandoVisible) return false;
+                pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+                pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+
+                raycaster.setFromCamera(pointerNDC, camera);
+                const hits = raycaster.intersectObjects(interactiveStringMeshes, false);
+                if (hits.length > 0) {
+                    const idx = hits[0].object.userData.stringIndex;
+                    pluck3DString(idx);
+                    return true;
+                }
+                return false;
+            }
+
+            domEl.addEventListener('pointerdown', (e) => {
+                isPointerActive = true;
+                ensureAudioContext();
+                const hit = checkStringHit(e.clientX, e.clientY);
+                if (hit) {
+                    controls.enabled = false;
+                }
+            });
+
+            domEl.addEventListener('pointermove', (e) => {
+                if (!isPointerActive) return;
+                checkStringHit(e.clientX, e.clientY);
+            });
+
+            window.addEventListener('pointerup', () => {
+                isPointerActive = false;
+                lastPluckedIdx = -1;
+                controls.enabled = true;
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (!isSasandoVisible) return;
+                const k = e.key.toUpperCase();
+                const idx = STRINGS_DATA.findIndex(s => s.key === k);
+                if (idx !== -1) pluck3DString(idx);
+            });
+        }
+
+        function buildBottomStringButtons() {
+            const row = document.getElementById('string-buttons-row');
+            row.innerHTML = '';
+            STRINGS_DATA.forEach((s, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.id = `str-btn-${idx}`;
+                btn.className = 'flex-1 min-w-[36px] py-1.5 px-1 rounded-xl bg-stone-100 hover:bg-stone-200 active:scale-95 text-stone-800 text-center transition cursor-pointer';
+                btn.innerHTML = `
+                    <span class="block text-xs font-bold">${s.note}</span>
+                    <span class="block text-[9px] text-stone-500 font-mono">${s.key}</span>
+                `;
+                btn.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    pluck3DString(idx);
+                });
+                btn.addEventListener('pointerenter', (e) => {
+                    if (e.buttons === 1) pluck3DString(idx);
+                });
+                row.appendChild(btn);
+            });
+        }
+
+        /**
+         * =====================================================================
+         * GENERATOR & PEMINDAI MARKER 3D (KARTU MARKER SASANDO)
+         * =====================================================================
+         */
+        function drawMarkerCardOnCanvas() {
+            const canvas = document.getElementById('marker-card-canvas');
+            const ctx = canvas.getContext('2d');
+            const size = 240;
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, size, size);
+
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 18;
+            ctx.strokeRect(18, 18, size - 36, size - 36);
+
+            const grid = [
+                [1, 1, 1, 0, 1, 1, 1],
+                [1, 0, 1, 1, 1, 0, 1],
+                [1, 1, 0, 1, 0, 1, 1],
+                [0, 1, 1, 1, 1, 1, 0],
+                [1, 1, 0, 1, 0, 1, 1],
+                [1, 0, 1, 1, 1, 0, 1],
+                [1, 1, 1, 0, 1, 1, 1]
+            ];
+            const cellSize = 18;
+            const offset = (size - grid.length * cellSize) / 2;
+
+            ctx.fillStyle = '#111111';
+            for (let r = 0; r < grid.length; r++) {
+                for (let c = 0; c < grid[r].length; c++) {
+                    if (grid[r][c] === 1) {
+                        ctx.fillRect(offset + c * cellSize, offset + r * cellSize - 6, cellSize - 1, cellSize - 1);
+                    }
+                }
+            }
+
+            ctx.fillStyle = '#111111';
+            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('SASANDO 3D MARKER • ROTE NTT', size / 2, size - 26);
+        }
+
+        function downloadMarkerCard(event) {
+            if (event) event.stopPropagation();
+            const canvas = document.getElementById('marker-card-canvas');
+            const link = document.createElement('a');
+            link.download = 'Marker-3D-Sasando-Asli.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast('Kartu Marker 3D berhasil diunduh.');
+        }
+
+        function startMarkerDetectionLoop(videoEl) {
+            const scanCanvas = document.createElement('canvas');
+            const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+
+            clearInterval(qrLoopTimer);
+            qrLoopTimer = setInterval(() => {
+                if (appMode !== 'AR_SCAN' || videoEl.readyState !== videoEl.HAVE_ENOUGH_DATA) return;
+
+                scanCanvas.width = 300;
+                scanCanvas.height = 300;
+                scanCtx.drawImage(videoEl, 0, 0, 300, 300);
+
+                const imgData = scanCtx.getImageData(0, 0, 300, 300);
+                if (typeof jsQR !== 'undefined') {
+                    const qrCode = jsQR(imgData.data, 300, 300, { inversionAttempts: 'dontInvert' });
+                    if (qrCode && qrCode.data) {
+                        spawnSasandoOnMarker();
+                        showToast('Marker terdeteksi! Sasando 3D muncul.');
+                    }
+                }
+            }, 300);
+        }
+
+        /**
+         * =====================================================================
+         * NAVIGASI MODE: SATU KLIK LANGSUNG MASUK
+         * =====================================================================
+         */
+        function enterStudio3DMode(event) {
+            if (event) event.stopPropagation();
+            ensureAudioContext();
+            stopCameraStream();
+            appMode = 'STUDIO_3D';
+
+            scene.background = new THREE.Color(0xEAE6DF);
+            sasandoRoot.visible = true;
+            shadowCatcherPlane.visible = true;
+            isSasandoVisible = true;
+            isAutoRotating = true;
+
+            // Sembunyikan menu & overlay secara instan
+            document.getElementById('main-menu').classList.add('hidden');
+            document.getElementById('ar-scan-overlay').classList.add('hidden');
+            document.getElementById('viewer-hud').classList.remove('hidden');
+            document.getElementById('status-pill').textContent = 'Marker 3D • Berputar 360°';
+            document.getElementById('btn-rotate-toggle').textContent = '⏸ Jeda Putar';
+
+            resetCameraPosition();
+        }
+
+        async function enterCameraARMode(event) {
+            if (event) event.stopPropagation();
+            ensureAudioContext();
+            appMode = 'AR_SCAN';
+            isSasandoVisible = false;
+            sasandoRoot.visible = false;
+            shadowCatcherPlane.visible = false;
+            scene.background = null;
+
+            document.getElementById('main-menu').classList.add('hidden');
+            document.getElementById('viewer-hud').classList.remove('hidden');
+            document.getElementById('status-pill').textContent = 'AR • Menunggu Marker';
+
+            const videoEl = document.getElementById('ar-camera-video');
+            try {
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment' },
+                    audio: false
+                });
+                videoEl.srcObject = cameraStream;
+                videoEl.style.display = 'block';
+                await videoEl.play();
+
+                document.getElementById('ar-scan-overlay').classList.remove('hidden');
+                startMarkerDetectionLoop(videoEl);
+            } catch (err) {
+                showToast('Kamera tidak tersedia — menampilkan Marker 3D langsung.');
+                enterStudio3DMode();
+            }
+        }
+
+        function spawnSasandoOnMarker(event) {
+            if (event) event.stopPropagation();
+            clearInterval(qrLoopTimer);
+            appMode = 'AR_ACTIVE';
+            isSasandoVisible = true;
+            isAutoRotating = true;
+
+            sasandoRoot.visible = true;
+            shadowCatcherPlane.visible = true;
+
+            document.getElementById('ar-scan-overlay').classList.add('hidden');
+            document.getElementById('status-pill').textContent = 'AR Aktif • Sasando Asli 360°';
+            document.getElementById('btn-rotate-toggle').textContent = '⏸ Jeda Putar';
+            resetCameraPosition();
+        }
+
+        function stopCameraStream() {
+            clearInterval(qrLoopTimer);
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(t => t.stop());
+                cameraStream = null;
+            }
+            const videoEl = document.getElementById('ar-camera-video');
+            videoEl.srcObject = null;
+            videoEl.style.display = 'none';
+        }
+
+        function backToMainMenu(event) {
+            if (event) event.stopPropagation();
+            stopCameraStream();
+            appMode = 'MENU';
+            isSasandoVisible = false;
+            sasandoRoot.visible = false;
+            shadowCatcherPlane.visible = false;
+
+            document.getElementById('viewer-hud').classList.add('hidden');
+            document.getElementById('ar-scan-overlay').classList.add('hidden');
+            document.getElementById('main-menu').classList.remove('hidden');
+        }
+
+        function toggleRotation(event) {
+            if (event) event.stopPropagation();
+            isAutoRotating = !isAutoRotating;
+            const btn = document.getElementById('btn-rotate-toggle');
+            btn.textContent = isAutoRotating ? '⏸ Jeda Putar' : '▶ Putar 360°';
+        }
+
+        function resetCameraPosition(event) {
+            if (event) event.stopPropagation();
+            camera.position.set(0, 0.15, 6.4);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        }
+
+        function toggleMarkerModal(show) {
+            const modal = document.getElementById('marker-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            box.textContent = msg;
+            box.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.style.opacity = '0';
+            }, 3000);
+        }
+
+        function handleResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /**
+         * =====================================================================
+         * LOOP ANIMASI 3D
+         * =====================================================================
+         */
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            if (isSasandoVisible && isAutoRotating && sasandoRoot) {
+                sasandoRoot.rotation.y += delta * 0.55;
+            }
+
+            for (let i = vibratingStrings.length - 1; i >= 0; i--) {
+                const v = vibratingStrings[i];
+                v.elapsed += delta;
+                const progress = v.elapsed / v.duration;
+
+                if (progress >= 1) {
+                    v.userData.wireMesh.position.x = v.userData.baseX;
+                    v.userData.wireMesh.position.z = v.userData.baseZ;
+                    vibratingStrings.splice(i, 1);
+                } else {
+                    const damping = Math.pow(1 - progress, 2);
+                    const offset = Math.sin(v.elapsed * 95) * 0.012 * damping;
+                    v.userData.wireMesh.position.x = v.userData.baseX + v.userData.normalZ * offset;
+                    v.userData.wireMesh.position.z = v.userData.baseZ - v.userData.normalX * offset;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initThreeScene();
+            buildBottomStringButtons();
+            drawMarkerCardOnCanvas();
+            animate();
+        };
+    </script>
+</body>
+</html>
